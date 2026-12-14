@@ -52,6 +52,15 @@ function buildProviderHeaders(settings?: ByokSettings): Record<string, string> {
   return headers;
 }
 
+export async function deleteRepo(repoId: number): Promise<void> {
+  const res = await fetch(`${API_BASE}/repos/${repoId}`, {
+    method: "DELETE",
+  });
+  if (!res.ok) {
+    throw new Error(`Failed to delete repository (${res.status})`);
+  }
+}
+
 export async function indexGithubRepo(
   repoUrl: string,
   repoName?: string

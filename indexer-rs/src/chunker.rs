@@ -18,6 +18,16 @@ pub fn detect_language(path: &str) -> Option<&'static str> {
         Some("tsx")
     } else if path.ends_with(".ts") {
         Some("typescript")
+    } else if path.ends_with(".jsx") {
+        Some("jsx")
+    } else if path.ends_with(".js") {
+        Some("javascript")
+    } else if path.ends_with(".html") || path.ends_with(".htm") {
+        Some("html")
+    } else if path.ends_with(".css") {
+        Some("css")
+    } else if path.ends_with(".json") {
+        Some("json")
     } else if path.ends_with(".md") {
         Some("markdown")
     } else {
@@ -58,6 +68,15 @@ pub fn chunk_file(path: &str, language: &str, content: &str) -> Vec<ChunkIn> {
                 "interface_declaration",
                 "method_definition",
                 "type_alias_declaration",
+            ],
+        ),
+        "javascript" | "jsx" => extract_ast_chunks(
+            content,
+            tree_sitter_javascript::LANGUAGE.into(),
+            &[
+                "function_declaration",
+                "class_declaration",
+                "method_definition",
             ],
         ),
         _ => Vec::new(),
@@ -194,5 +213,18 @@ mod tests {
         let names: Vec<&str> = chunks.iter().map(|c| c.symbol_name.as_str()).collect();
         assert!(names.contains(&"User"));
         assert!(names.contains(&"greet"));
+    }
+
+    #[test]
+    fn test_javascript_and_html_chunking() {
+        let js = "function renderApp() {\n  return 1;\n}\n";
+        let js_chunks = chunk_file("app.js", "javascript", js);
+        assert_eq!(js_chunks.len(), 1);
+        assert_eq!(js_chunks[0].symbol_name, "renderApp");
+
+        let html = "<!doctype html>\n<html>\n<body><h1>Hi</h1></body>\n</html>\n";
+        let html_chunks = chunk_file("index.html", "html", html);
+        assert_eq!(html_chunks.len(), 1);
+        assert_eq!(html_chunks[0].chunk_type, "text_window");
     }
 }

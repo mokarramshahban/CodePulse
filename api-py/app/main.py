@@ -94,6 +94,21 @@ async def list_repos():
     ]
 
 
+@app.delete("/repos/{repo_id}")
+async def delete_repo(repo_id: int):
+    async with get_conn() as conn:
+        async with conn.transaction():
+            async with conn.cursor() as cur:
+                await cur.execute(
+                    "DELETE FROM repositories WHERE id = %s RETURNING id",
+                    (repo_id,),
+                )
+                row = await cur.fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Repository not found")
+    return {"deleted": True, "repo_id": repo_id}
+
+
 @app.post("/settings/test")
 async def test_settings(
     x_llm_provider: str | None = Header(default=None),
@@ -162,24 +177,45 @@ async def ingest(
     async with get_conn() as conn:
         async with conn.transaction():
             async with conn.cursor() as cur:
-                await cur.execute(
-                    """
-                    INSERT INTO repositories (name, root_path, source_url, last_indexed_commit, updated_at)
-                    VALUES (%s, %s, %s, %s, NOW())
-                    ON CONFLICT (name) DO UPDATE SET
-                        source_url = COALESCE(EXCLUDED.source_url, repositories.source_url),
-                        last_indexed_commit = COALESCE(EXCLUDED.last_indexed_commit, repositories.last_indexed_commit),
-                        updated_at = NOW()
-                    RETURNING id
-                    """,
-                    (
-                        payload.repo_name,
-                        payload.source_url or payload.repo_name,
-                        payload.source_url,
-                        payload.commit_sha,
-                    ),
-                )
-                repo_id = (await cur.fetchone())[0]
+                repo_id = None
+                if payload.source_url:
+                    await cur.execute(
+                        "SELECT id FROM repositories WHERE source_url = %s LIMIT 1",
+                        (payload.source_url,),
+                    )
+                    existing = await cur.fetchone()
+                    if existing is not None:
+                        repo_id = existing[0]
+                        await cur.execute(
+                            """
+                            UPDATE repositories
+                            SET name = %s,
+                                last_indexed_commit = COALESCE(%s, last_indexed_commit),
+                                updated_at = NOW()
+                            WHERE id = %s
+                            """,
+                            (payload.repo_name, payload.commit_sha, repo_id),
+                        )
+
+                if repo_id is None:
+                    await cur.execute(
+                        """
+                        INSERT INTO repositories (name, root_path, source_url, last_indexed_commit, updated_at)
+                        VALUES (%s, %s, %s, %s, NOW())
+                        ON CONFLICT (name) DO UPDATE SET
+                            source_url = COALESCE(EXCLUDED.source_url, repositories.source_url),
+                            last_indexed_commit = COALESCE(EXCLUDED.last_indexed_commit, repositories.last_indexed_commit),
+                            updated_at = NOW()
+                        RETURNING id
+                        """,
+                        (
+                            payload.repo_name,
+                            payload.source_url or payload.repo_name,
+                            payload.source_url,
+                            payload.commit_sha,
+                        ),
+                    )
+                    repo_id = (await cur.fetchone())[0]
 
                 # Collect existing content_hashes for this repo to skip re-embedding
                 await cur.execute(
@@ -311,6 +347,8 @@ async def index_github_repo(payload: IndexGithubRequest):
             tmp_dir,
             "--repo-name",
             repo_name,
+            "--source-url",
+            url,
             "--api-url",
             "http://127.0.0.1:8000",
             stdout=asyncio.subprocess.PIPE,
