@@ -9,7 +9,10 @@
 2. **Phase-Gated Execution:** Execute strictly one Level at a time. Run verification checks, update `docs/progress.md` and `docs/memory.md`, and **STOP** for user approval before starting the next Level.
 3. **Context Hygiene:** Keep `AGENTS.md`, `docs/memory.md`, and `docs/progress.md` concise (under 3 KB each). Put detailed notes in separate files under `docs/`.
 4. **Obsidian-Friendly Docs:** All files in `docs/` must use valid Markdown with YAML frontmatter (`title`, `tags`, `updated`) and optional `[[wikilinks]]`.
-5. **Session Start Protocol:** Always read `docs/memory.md` and `docs/progress.md` before starting work.
+6. **README Maintenance Rule:** At the end of every Level (after verification passes), create or update the root `README.md` to showcase newly completed features, tech stack highlights, current level status, and accurate local run instructions.
+7. **Mandatory Skills Rule:**
+   - **`ui-ux-pro-max`:** Always invoke before designing, modifying, or polishing any UI/UX component in `web/`.
+   - **`no-ai-slop`:** Always run a `/no-ai-slop` pass on `README.md`, `docs/*.md`, and user-facing UI copy before marking any Level complete.
 
 ## Tech Stack & Conventions
 - `infra/` — Docker Compose, PostgreSQL 16 + `pgvector/pgvector:pg16`, SQL migrations.

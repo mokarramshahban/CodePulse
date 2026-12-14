@@ -7,8 +7,8 @@ updated: 2026-12-14
 # Project Memory
 
 ## Current State
-- **Active Level:** Level 3 (Rust AST Indexer `indexer-rs/`)
-- **Status:** Complete and verified (`cargo test` 3/3 passed; live ingest indexed 18 files / 64 chunks into Postgres); awaiting approval for Level 4.
+- **Active Level:** Level 4 (Next.js + TypeScript Split-Pane UI `web/`)
+- **Status:** Complete and verified (`tsc --noEmit`, `npm run build`, and E2E API/UI check passed); awaiting approval to stage/commit/push `feat/level-4-nextjs-ui`.
 
 ## Key Decisions
 - Monorepo layout: `infra/`, `api-py/`, `indexer-rs/`, `web/`, `docs/`.

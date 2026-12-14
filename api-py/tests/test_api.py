@@ -23,7 +23,10 @@ async def test_health():
     ) as client:
         resp = await client.get("/health")
     assert resp.status_code == 200
-    assert resp.json() == {"status": "ok", "db": "connected"}
+    data = resp.json()
+    assert data["status"] == "ok"
+    assert data["db"] == "connected"
+    assert "llm_provider" in data
 
 
 @pytest.mark.asyncio
