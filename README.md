@@ -1,22 +1,33 @@
-# CodePulse — Real-Time Codebase & Docs RAG Engine
+# CodePulse
 
-CodePulse is a full-stack Retrieval-Augmented Generation (RAG) engine for codebases and documentation. It combines AST-aware code chunking in Rust, Hybrid Search (pgvector cosine similarity + PostgreSQL full-text search via Reciprocal Rank Fusion) in Python/FastAPI, and a split-pane streaming UI in Next.js.
+Hybrid vector and full-text codebase Q&A with clickable, line-level citations.
+
+## Features
+
+- **Rust AST Indexer (`indexer-rs/`):** Walks repositories respecting `.gitignore`, extracts functions, structs, classes, and interfaces via `tree-sitter` (Rust, Python, TypeScript/TSX, JavaScript/JSX) plus line-window chunks for HTML, CSS, JSON, and Markdown, and deduplicates by SHA-256 `content_hash`.
+- **Hybrid RRF Search (`api-py/`):** Combines `pgvector` HNSW cosine similarity and PostgreSQL `tsvector` full-text search via Reciprocal Rank Fusion (`k=60`), streaming answers over Server-Sent Events (SSE) with `[file_path:start_line-end_line]` citations.
+- **One-Click GitHub Indexing:** Paste any public `https://github.com/owner/repo` URL in the UI to shallow-clone, parse, and index it directly into PostgreSQL without installing Rust locally.
+- **Bring Your Own Key (BYOK):** Switch between **Mock (Local Demo)**, **Google Gemini**, **OpenAI**, **Anthropic (Claude)**, or any **OpenAI-Compatible** endpoint (OpenRouter, Groq, Ollama) from the Settings modal.
+
+## Quick Start
+
+```bash
+git clone https://github.com/mokarramshahban/CodePulse.git
+cd CodePulse
+docker compose up --build
+```
+
+Open `http://localhost:3000` (FastAPI runs on `http://localhost:8000`, PostgreSQL + `pgvector` on port `5433`).
 
 ## Architecture
-- **`infra/`** — Docker Compose running `pgvector/pgvector:pg16` with HNSW (`embedding vector(1536)`) and GIN (`fts tsvector`) indexes.
-- **`indexer-rs/`** — Rust (`tokio`, `tree-sitter`, `ignore`, `sha2`, `reqwest`) AST indexer for `.rs`, `.py`, `.ts`, `.tsx`, `.js`, `.jsx`, `.html`, `.css`, `.json`, and `.md` files with SHA-256 content-hash deduplication.
-- **`api-py/`** — Python 3.12+ FastAPI + `psycopg3` async pool orchestrator with pluggable embedding/LLM providers (`mock` or `openai`), `POST /ingest`, `POST /query` (SSE streaming with RRF `k=60`), `GET /repos`, and `GET /repos/{id}/file`.
-- **`web/`** — Next.js (App Router, TypeScript, Tailwind CSS) split-pane UI with streaming RAG chat, source RRF/latency cards, `prism-react-renderer` code viewer with line-range highlighting, and a **Settings → Manage** BYOK modal (Mock, Google Gemini, OpenAI stored in `localStorage` only).
 
-## Current Status
-- [x] **Level 0:** Harness, Rules & Obsidian Docs Bootstrap
-- [x] **Level 1:** Infrastructure & PostgreSQL + pgvector Schema
-- [x] **Level 2:** Python + FastAPI RAG Orchestrator (`api-py/`)
-- [x] **Level 3:** Rust AST Indexer (`indexer-rs/`)
-- [x] **Level 4:** Next.js + TypeScript Split-Pane UI (`web/`)
-- [x] **Level 5:** Benchmarks, Polish & Final Docs
+- **`indexer-rs/`** — Rust (`tokio`, `tree-sitter`, `ignore`, `sha2`, `reqwest`) AST parser and concurrent batch uploader.
+- **`api-py/`** — Python 3.12+ FastAPI + `psycopg3` async pool orchestrating `/ingest`, `/query` (SSE), `/repos`, and `/settings/test`.
+- **`infra/`** — PostgreSQL 16 + `pgvector` schema with HNSW (`embedding vector(1536)`) and GIN (`fts tsvector`) indexes.
+- **`web/`** — Next.js (App Router, TypeScript, Tailwind CSS) split-pane UI with `prism-react-renderer` syntax highlighting and line-range auto-scroll.
 
 ## Benchmarks
+
 Measured on `CodePulse` (`154` files, `1,284` chunks) with `mock` embeddings:
 
 | Metric | Result |
@@ -25,34 +36,6 @@ Measured on `CodePulse` (`154` files, `1,284` chunks) with `mock` embeddings:
 | Hybrid RRF Query Latency (`p50` / 20 queries) | `90.32 ms` |
 | Hybrid RRF Query Latency (`p95` / 20 queries) | `102.43 ms` |
 
-## Local Setup & Run
+## Security & Privacy
 
-### Option A: One-Command Full-Stack (Docker)
-Start PostgreSQL (`pgvector`), FastAPI, and Next.js together:
-```powershell
-docker compose up --build
-```
-Then open `http://localhost:3000` (API at `http://localhost:8000`).
-
-### Option B: Run Services Individually
-1. **PostgreSQL + pgvector:**
-```powershell
-docker compose -f infra/docker-compose.yml up -d --wait
-```
-
-### 2. Start the FastAPI Orchestrator (`api-py/`)
-```powershell
-api-py/.venv/Scripts/python.exe -c "import asyncio, sys, uvicorn; sys.path.insert(0, 'api-py'); config = uvicorn.Config('app.main:app', host='127.0.0.1', port=8000); server = uvicorn.Server(config); asyncio.run(server.serve(), loop_factory=asyncio.SelectorEventLoop)"
-```
-
-### 3. Index a Repository (`indexer-rs/`)
-```powershell
-cargo run --manifest-path indexer-rs/Cargo.toml -- --path . --repo-name CodePulse
-```
-
-### 4. Start the Next.js UI (`web/`)
-```powershell
-cd web
-npm run dev
-```
-Open `http://localhost:3000`.
+API keys entered in **Settings** are stored in your browser's `localStorage` only, sent per-request via headers, and never persisted or logged on the server.
