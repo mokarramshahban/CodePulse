@@ -7,8 +7,8 @@ updated: 2026-12-14
 # Project Memory
 
 ## Current State
-- **Active Level:** Level 4 (Next.js + TypeScript Split-Pane UI `web/`)
-- **Status:** Complete and verified (`tsc --noEmit`, `npm run build`, and E2E API/UI check passed); awaiting approval to stage/commit/push `feat/level-4-nextjs-ui`.
+- **Active Level:** Level 5 (Benchmarks, UI GitHub Indexing, Polish & Final Docs)
+- **Status:** Complete and verified (`cargo test` 3/3 with 0 warnings, `pytest` 2/2, `tsc` + `next build`, Docker full-stack + `POST /repos/index-github` + benchmarks).
 
 ## Key Decisions
 - Monorepo layout: `infra/`, `api-py/`, `indexer-rs/`, `web/`, `docs/`.

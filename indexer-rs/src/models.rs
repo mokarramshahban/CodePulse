@@ -28,6 +28,7 @@ pub struct IngestRequest {
 }
 
 #[derive(Debug, Deserialize)]
+#[allow(dead_code)]
 pub struct IngestResponse {
     pub repo_id: i64,
     pub files_processed: usize,

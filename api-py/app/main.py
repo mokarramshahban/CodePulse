@@ -1,7 +1,10 @@
 import asyncio
 from contextlib import asynccontextmanager
 import json
+import re
+import shutil
 import sys
+import tempfile
 import time
 
 if sys.platform == "win32":
@@ -12,9 +15,17 @@ from fastapi.responses import StreamingResponse
 
 from .config import get_settings
 from .db import close_pool, get_conn, init_pool
-from .embeddings import get_embedding_provider
+from .embeddings import MockEmbeddingProvider, get_embedding_provider
 from .llm import get_llm_provider
-from .models import IngestRequest, IngestResponse, QueryRequest, RepoOut, SourceChunk
+from .models import (
+    IndexGithubRequest,
+    IndexGithubResponse,
+    IngestRequest,
+    IngestResponse,
+    QueryRequest,
+    RepoOut,
+    SourceChunk,
+)
 
 
 @asynccontextmanager
@@ -258,6 +269,89 @@ async def ingest(
     )
 
 
+@app.post("/repos/index-github", response_model=IndexGithubResponse)
+async def index_github_repo(payload: IndexGithubRequest):
+    url = payload.repo_url.strip().rstrip("/")
+    match = re.match(
+        r"^https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?$",
+        url,
+    )
+    if not match:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid GitHub URL. Expected https://github.com/owner/repo",
+        )
+    owner, repo = match.group(1), match.group(2)
+    repo_name = (payload.repo_name or f"{owner}/{repo}").strip()
+
+    indexer_bin = shutil.which("indexer-rs") or "/usr/local/bin/indexer-rs"
+    t0 = time.perf_counter()
+    tmp_dir = tempfile.mkdtemp(prefix="codepulse_gh_")
+    try:
+        clone_proc = await asyncio.create_subprocess_exec(
+            "git",
+            "clone",
+            "--depth",
+            "1",
+            url,
+            tmp_dir,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+        _, clone_err = await clone_proc.communicate()
+        if clone_proc.returncode != 0:
+            raise HTTPException(
+                status_code=400,
+                detail=f"git clone failed: {clone_err.decode(errors='ignore')[:200]}",
+            )
+
+        idx_proc = await asyncio.create_subprocess_exec(
+            indexer_bin,
+            "--path",
+            tmp_dir,
+            "--repo-name",
+            repo_name,
+            "--api-url",
+            "http://127.0.0.1:8000",
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+        _idx_out, idx_err = await idx_proc.communicate()
+        if idx_proc.returncode != 0:
+            raise HTTPException(
+                status_code=500,
+                detail=f"indexer-rs failed: {idx_err.decode(errors='ignore')[:200]}",
+            )
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+
+    elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+    async with get_conn() as conn:
+        async with conn.cursor() as cur:
+            await cur.execute(
+                """
+                SELECT r.id, COUNT(DISTINCT f.id), COUNT(c.id)
+                FROM repositories r
+                LEFT JOIN files f ON f.repo_id = r.id
+                LEFT JOIN code_chunks c ON c.file_id = f.id
+                WHERE r.name = %s
+                GROUP BY r.id
+                """,
+                (repo_name,),
+            )
+            row = await cur.fetchone()
+    if row is None:
+        raise HTTPException(status_code=500, detail="Repository not found after indexing")
+
+    return IndexGithubResponse(
+        repo_id=row[0],
+        repo_name=repo_name,
+        files_processed=row[1],
+        chunks_inserted=row[2],
+        elapsed_ms=elapsed_ms,
+    )
+
+
 @app.post("/query")
 async def query_codebase(
     payload: QueryRequest,
@@ -278,6 +372,9 @@ async def query_codebase(
         base_url_override=x_llm_base_url,
     )
 
+    is_mock = isinstance(embedder, MockEmbeddingProvider)
+    vec_weight = 0.2 if is_mock else 1.0
+    fts_weight = 1.5 if is_mock else 1.0
     query_vec = (await embedder.embed_batch([payload.query]))[0]
 
     rrf_sql = """
@@ -307,8 +404,8 @@ async def query_codebase(
         combined AS (
             SELECT
                 COALESCE(v.id, f.id) AS id,
-                COALESCE(1.0 / (60.0 + v.rank_vec), 0.0)
-                    + COALESCE(1.0 / (60.0 + f.rank_fts), 0.0) AS rrf_score
+                COALESCE(%s / (60.0 + v.rank_vec), 0.0)
+                    + COALESCE(%s / (60.0 + f.rank_fts), 0.0) AS rrf_score
             FROM vec_search v
             FULL OUTER JOIN fts_search f ON v.id = f.id
         )
@@ -338,6 +435,8 @@ async def query_codebase(
                     payload.repo_id,
                     payload.query,
                     payload.query,
+                    vec_weight,
+                    fts_weight,
                     payload.top_k,
                 ),
             )

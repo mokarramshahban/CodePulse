@@ -56,3 +56,16 @@ class SourceChunk(BaseModel):
     rrf_score: float
     latency_ms: float
     content: str
+
+
+class IndexGithubRequest(BaseModel):
+    repo_url: str
+    repo_name: str | None = None
+
+
+class IndexGithubResponse(BaseModel):
+    repo_id: int
+    repo_name: str
+    files_processed: int
+    chunks_inserted: int
+    elapsed_ms: float

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { ChatPane } from "@/components/ChatPane";
 import { CodeViewer } from "@/components/CodeViewer";
+import { IndexRepoModal } from "@/components/IndexRepoModal";
 import { SettingsModal } from "@/components/SettingsModal";
 import { TopBar } from "@/components/TopBar";
 import {
@@ -32,6 +33,7 @@ export default function Home() {
   const [serverProvider, setServerProvider] = useState<string>("mock");
   const [byok, setByok] = useState<ByokSettings>(DEFAULT_SETTINGS);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [indexOpen, setIndexOpen] = useState(false);
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isStreaming, setIsStreaming] = useState(false);
@@ -160,6 +162,7 @@ export default function Home() {
         activeProvider={byok.provider !== "mock" ? byok.provider : serverProvider}
         verified={byok.verified}
         onOpenSettings={() => setSettingsOpen(true)}
+        onOpenIndexRepo={() => setIndexOpen(true)}
       />
 
       <main className="grid flex-1 min-h-0 grid-rows-2 lg:grid-rows-1 lg:grid-cols-2 overflow-hidden">
@@ -190,6 +193,21 @@ export default function Home() {
         onClear={() => {
           const cleared = clearSettings();
           setByok(cleared);
+        }}
+      />
+
+      <IndexRepoModal
+        open={indexOpen}
+        onClose={() => setIndexOpen(false)}
+        onIndexed={(res) => {
+          fetchRepos()
+            .then((list) => {
+              setRepos(list);
+              setSelectedRepoId(res.repo_id);
+              setActiveFile(null);
+              setActiveCitation(null);
+            })
+            .catch(() => {});
         }}
       />
     </div>
