@@ -61,6 +61,14 @@ export interface SettingsTestResponse {
   message: string;
 }
 
+export interface IndexGithubResponse {
+  repo_id: number;
+  repo_name: string;
+  files_processed: number;
+  chunks_inserted: number;
+  elapsed_ms: number;
+}
+
 export interface ActiveCitation {
   file_path: string;
   start_line: number;

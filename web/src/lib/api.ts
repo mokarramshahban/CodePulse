@@ -2,6 +2,7 @@ import {
   ByokSettings,
   FileResponse,
   HealthStatus,
+  IndexGithubResponse,
   RepoOut,
   SettingsTestResponse,
   SourceChunk,
@@ -49,6 +50,25 @@ function buildProviderHeaders(settings?: ByokSettings): Record<string, string> {
     headers["X-LLM-Base-URL"] = settings.baseUrl.trim();
   }
   return headers;
+}
+
+export async function indexGithubRepo(
+  repoUrl: string,
+  repoName?: string
+): Promise<IndexGithubResponse> {
+  const res = await fetch(`${API_BASE}/repos/index-github`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      repo_url: repoUrl,
+      repo_name: repoName?.trim() || undefined,
+    }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: `HTTP ${res.status}` }));
+    throw new Error(err.detail || `Failed to index repository (${res.status})`);
+  }
+  return res.json();
 }
 
 export async function testSettings(

@@ -19,7 +19,8 @@ services:
 
   api:
     build:
-      context: ./api-py
+      context: .
+      dockerfile: api-py/Dockerfile
     container_name: codepulse-api
     environment:
       DATABASE_URL: postgresql://codepulse:codepulse@postgres:5432/codepulse

@@ -10,6 +10,7 @@ interface TopBarProps {
   activeProvider: string;
   verified: boolean;
   onOpenSettings: () => void;
+  onOpenIndexRepo: () => void;
 }
 
 function formatProviderLabel(p: string): string {
@@ -35,6 +36,7 @@ export function TopBar({
   activeProvider,
   verified,
   onOpenSettings,
+  onOpenIndexRepo,
 }: TopBarProps) {
   const isMock = activeProvider.toLowerCase() === "mock";
   const label = formatProviderLabel(activeProvider);
@@ -115,6 +117,14 @@ export function TopBar({
             ))
           )}
         </select>
+
+        <button
+          type="button"
+          onClick={onOpenIndexRepo}
+          className="flex h-7 items-center rounded border border-[#27272A] bg-[#111113] px-2.5 text-xs font-medium text-[#E4E4E7] hover:border-[#3F3F46] transition-colors cursor-pointer"
+        >
+          + Index Repo
+        </button>
 
         <button
           type="button"

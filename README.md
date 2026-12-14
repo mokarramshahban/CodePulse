@@ -14,7 +14,16 @@ CodePulse is a full-stack Retrieval-Augmented Generation (RAG) engine for codeba
 - [x] **Level 2:** Python + FastAPI RAG Orchestrator (`api-py/`)
 - [x] **Level 3:** Rust AST Indexer (`indexer-rs/`)
 - [x] **Level 4:** Next.js + TypeScript Split-Pane UI (`web/`)
-- [ ] **Level 5:** Benchmarks, Polish & Final Docs
+- [x] **Level 5:** Benchmarks, Polish & Final Docs
+
+## Benchmarks
+Measured on `CodePulse` (`154` files, `1,284` chunks) with `mock` embeddings:
+
+| Metric | Result |
+|---|---|
+| Release Indexer (`indexer-rs --release`) | `17.81s` (`8.65 files/sec`, `72.10 chunks/sec`) |
+| Hybrid RRF Query Latency (`p50` / 20 queries) | `90.32 ms` |
+| Hybrid RRF Query Latency (`p95` / 20 queries) | `102.43 ms` |
 
 ## Local Setup & Run
 
