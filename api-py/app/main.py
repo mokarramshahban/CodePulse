@@ -1,0 +1,315 @@
+import asyncio
+from contextlib import asynccontextmanager
+import json
+import sys
+import time
+
+if sys.platform == "win32":
+    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
+
+from .db import close_pool, get_conn, init_pool
+from .embeddings import get_embedding_provider
+from .llm import get_llm_provider
+from .models import IngestRequest, IngestResponse, QueryRequest, RepoOut, SourceChunk
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    await init_pool()
+    try:
+        yield
+    finally:
+        await close_pool()
+
+
+app = FastAPI(title="CodePulse API", version="0.1.0", lifespan=lifespan)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:3000"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.get("/health")
+async def health():
+    async with get_conn() as conn:
+        async with conn.cursor() as cur:
+            await cur.execute("SELECT 1")
+            await cur.fetchone()
+    return {"status": "ok", "db": "connected"}
+
+
+@app.get("/repos", response_model=list[RepoOut])
+async def list_repos():
+    sql = """
+        SELECT
+            r.id,
+            r.name,
+            r.source_url,
+            r.last_indexed_commit,
+            COUNT(DISTINCT f.id) AS file_count,
+            COUNT(c.id) AS chunk_count
+        FROM repositories r
+        LEFT JOIN files f ON f.repo_id = r.id
+        LEFT JOIN code_chunks c ON c.file_id = f.id
+        GROUP BY r.id
+        ORDER BY r.updated_at DESC, r.id DESC
+    """
+    async with get_conn() as conn:
+        async with conn.cursor() as cur:
+            await cur.execute(sql)
+            rows = await cur.fetchall()
+    return [
+        RepoOut(
+            id=row[0],
+            name=row[1],
+            source_url=row[2],
+            last_indexed_commit=row[3],
+            file_count=row[4],
+            chunk_count=row[5],
+        )
+        for row in rows
+    ]
+
+
+@app.post("/ingest", response_model=IngestResponse)
+async def ingest(payload: IngestRequest):
+    embedder = get_embedding_provider()
+    chunks_inserted = 0
+    chunks_skipped = 0
+
+    async with get_conn() as conn:
+        async with conn.transaction():
+            async with conn.cursor() as cur:
+                await cur.execute(
+                    """
+                    INSERT INTO repositories (name, root_path, source_url, last_indexed_commit, updated_at)
+                    VALUES (%s, %s, %s, %s, NOW())
+                    ON CONFLICT (name) DO UPDATE SET
+                        source_url = COALESCE(EXCLUDED.source_url, repositories.source_url),
+                        last_indexed_commit = COALESCE(EXCLUDED.last_indexed_commit, repositories.last_indexed_commit),
+                        updated_at = NOW()
+                    RETURNING id
+                    """,
+                    (
+                        payload.repo_name,
+                        payload.source_url or payload.repo_name,
+                        payload.source_url,
+                        payload.commit_sha,
+                    ),
+                )
+                repo_id = (await cur.fetchone())[0]
+
+                # Collect existing content_hashes for this repo to skip re-embedding
+                await cur.execute(
+                    """
+                    SELECT DISTINCT c.content_hash, c.embedding
+                    FROM code_chunks c
+                    JOIN files f ON f.id = c.file_id
+                    WHERE f.repo_id = %s
+                    """,
+                    (repo_id,),
+                )
+                existing_embeddings: dict[str, list[float]] = {
+                    row[0]: row[1] for row in await cur.fetchall()
+                }
+
+                # Determine which new chunks need embedding
+                pending_texts: list[str] = []
+                pending_hashes: list[str] = []
+                seen_new: set[str] = set()
+                for f in payload.files:
+                    for ch in f.chunks:
+                        if (
+                            ch.content_hash not in existing_embeddings
+                            and ch.content_hash not in seen_new
+                        ):
+                            seen_new.add(ch.content_hash)
+                            pending_hashes.append(ch.content_hash)
+                            pending_texts.append(
+                                f"{f.path} {ch.symbol_name}\n{ch.content}"
+                            )
+
+                if pending_texts:
+                    vectors = await embedder.embed_batch(pending_texts)
+                    for h, vec in zip(pending_hashes, vectors):
+                        existing_embeddings[h] = vec
+
+                for f in payload.files:
+                    await cur.execute(
+                        """
+                        INSERT INTO files (repo_id, file_path, language, content, content_hash, updated_at)
+                        VALUES (%s, %s, %s, %s, %s, NOW())
+                        ON CONFLICT (repo_id, file_path) DO UPDATE SET
+                            language = EXCLUDED.language,
+                            content = EXCLUDED.content,
+                            content_hash = EXCLUDED.content_hash,
+                            updated_at = NOW()
+                        RETURNING id
+                        """,
+                        (repo_id, f.path, f.language, f.content, f.file_hash),
+                    )
+                    file_id = (await cur.fetchone())[0]
+
+                    for ch in f.chunks:
+                        vec = existing_embeddings[ch.content_hash]
+                        await cur.execute(
+                            """
+                            INSERT INTO code_chunks (
+                                file_id, file_path, symbol_name, chunk_type,
+                                start_line, end_line, content, content_hash, embedding
+                            )
+                            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                            ON CONFLICT (file_id, content_hash, start_line) DO NOTHING
+                            RETURNING id
+                            """,
+                            (
+                                file_id,
+                                f.path,
+                                ch.symbol_name,
+                                ch.chunk_type,
+                                ch.start_line,
+                                ch.end_line,
+                                ch.content,
+                                ch.content_hash,
+                                vec,
+                            ),
+                        )
+                        if await cur.fetchone() is not None:
+                            chunks_inserted += 1
+                        else:
+                            chunks_skipped += 1
+
+    return IngestResponse(
+        repo_id=repo_id,
+        files_processed=len(payload.files),
+        chunks_inserted=chunks_inserted,
+        chunks_skipped=chunks_skipped,
+    )
+
+
+@app.post("/query")
+async def query_codebase(payload: QueryRequest):
+    t0 = time.perf_counter()
+    embedder = get_embedding_provider()
+    llm = get_llm_provider()
+
+    query_vec = (await embedder.embed_batch([payload.query]))[0]
+
+    rrf_sql = """
+        WITH vec_search AS (
+            SELECT
+                c.id,
+                ROW_NUMBER() OVER (ORDER BY c.embedding <=> %s::vector ASC) AS rank_vec
+            FROM code_chunks c
+            JOIN files f ON f.id = c.file_id
+            WHERE f.repo_id = %s
+            ORDER BY c.embedding <=> %s::vector ASC
+            LIMIT 20
+        ),
+        fts_search AS (
+            SELECT
+                c.id,
+                ROW_NUMBER() OVER (
+                    ORDER BY ts_rank(c.fts, plainto_tsquery('english', %s)) DESC
+                ) AS rank_fts
+            FROM code_chunks c
+            JOIN files f ON f.id = c.file_id
+            WHERE f.repo_id = %s
+              AND c.fts @@ plainto_tsquery('english', %s)
+            ORDER BY ts_rank(c.fts, plainto_tsquery('english', %s)) DESC
+            LIMIT 20
+        ),
+        combined AS (
+            SELECT
+                COALESCE(v.id, f.id) AS id,
+                COALESCE(1.0 / (60.0 + v.rank_vec), 0.0)
+                    + COALESCE(1.0 / (60.0 + f.rank_fts), 0.0) AS rrf_score
+            FROM vec_search v
+            FULL OUTER JOIN fts_search f ON v.id = f.id
+        )
+        SELECT
+            c.file_path,
+            c.symbol_name,
+            c.chunk_type,
+            c.start_line,
+            c.end_line,
+            cb.rrf_score,
+            c.content
+        FROM combined cb
+        JOIN code_chunks c ON c.id = cb.id
+        ORDER BY cb.rrf_score DESC
+        LIMIT %s
+    """
+
+    async with get_conn() as conn:
+        async with conn.cursor() as cur:
+            await cur.execute(
+                rrf_sql,
+                (
+                    query_vec,
+                    payload.repo_id,
+                    query_vec,
+                    payload.query,
+                    payload.repo_id,
+                    payload.query,
+                    payload.query,
+                    payload.top_k,
+                ),
+            )
+            rows = await cur.fetchall()
+
+    latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+    sources = [
+        SourceChunk(
+            file_path=r[0],
+            symbol_name=r[1],
+            chunk_type=r[2],
+            start_line=r[3],
+            end_line=r[4],
+            rrf_score=round(float(r[5]), 6),
+            latency_ms=latency_ms,
+            content=r[6],
+        )
+        for r in rows
+    ]
+
+    async def event_stream():
+        sources_payload = json.dumps([s.model_dump() for s in sources])
+        yield f"event: sources\ndata: {sources_payload}\n\n"
+        async for token in llm.stream_answer(payload.query, sources):
+            yield f"event: token\ndata: {json.dumps({'token': token})}\n\n"
+        yield "event: done\ndata: {}\n\n"
+
+    return StreamingResponse(event_stream(), media_type="text/event-stream")
+
+
+@app.get("/repos/{repo_id}/file")
+async def get_repo_file(repo_id: int, path: str = Query(...)):
+    async with get_conn() as conn:
+        async with conn.cursor() as cur:
+            await cur.execute(
+                """
+                SELECT file_path, language, content, content_hash, updated_at
+                FROM files
+                WHERE repo_id = %s AND file_path = %s
+                """,
+                (repo_id, path),
+            )
+            row = await cur.fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="File not found")
+    return {
+        "repo_id": repo_id,
+        "file_path": row[0],
+        "language": row[1],
+        "content": row[2],
+        "content_hash": row[3],
+        "updated_at": row[4].isoformat(),
+    }

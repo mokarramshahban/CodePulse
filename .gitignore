@@ -1,0 +1,24 @@
+# Secrets & local env
+.env
+.env.local
+web/.env*.local
+
+# Python
+api-py/.venv/
+**/__pycache__/
+*.pyc
+.pytest_cache/
+
+# Rust
+indexer-rs/target/
+
+# Next.js / Node
+web/node_modules/
+web/.next/
+web/out/
+npm-debug.log*
+
+# OS & Obsidian workspace noise
+.DS_Store
+Thumbs.db
+docs/.obsidian/workspace*.json
