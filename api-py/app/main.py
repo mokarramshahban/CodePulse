@@ -6,10 +6,11 @@ import time
 
 if sys.platform == "win32":
     asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, Header, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 
+from .config import get_settings
 from .db import close_pool, get_conn, init_pool
 from .embeddings import get_embedding_provider
 from .llm import get_llm_provider
@@ -42,7 +43,11 @@ async def health():
         async with conn.cursor() as cur:
             await cur.execute("SELECT 1")
             await cur.fetchone()
-    return {"status": "ok", "db": "connected"}
+    return {
+        "status": "ok",
+        "db": "connected",
+        "llm_provider": get_settings().llm_provider,
+    }
 
 
 @app.get("/repos", response_model=list[RepoOut])
@@ -78,9 +83,68 @@ async def list_repos():
     ]
 
 
+@app.post("/settings/test")
+async def test_settings(
+    x_llm_provider: str | None = Header(default=None),
+    x_llm_api_key: str | None = Header(default=None),
+    x_llm_model: str | None = Header(default=None),
+    x_llm_base_url: str | None = Header(default=None),
+):
+    provider = (x_llm_provider or get_settings().llm_provider).lower()
+    if provider == "mock":
+        return {"ok": True, "provider": "mock", "message": "Mock provider ready."}
+
+    if provider == "openai_compatible" and not x_llm_base_url:
+        return {
+            "ok": False,
+            "provider": provider,
+            "message": "Base URL is required for OpenAI-compatible endpoints.",
+        }
+
+    if provider in ("gemini", "openai", "anthropic") and not x_llm_api_key:
+        return {
+            "ok": False,
+            "provider": provider,
+            "message": f"API key is required for {provider}.",
+        }
+
+    try:
+        llm = get_llm_provider(
+            provider_override=provider,
+            api_key_override=x_llm_api_key,
+            model_override=x_llm_model,
+            base_url_override=x_llm_base_url,
+        )
+        # Lightweight 1-chunk check
+        async for _tok in llm.stream_answer("ping", []):
+            break
+        model_info = f" (model: {x_llm_model})" if x_llm_model else ""
+        return {
+            "ok": True,
+            "provider": provider,
+            "message": f"Connected to {provider}{model_info}.",
+        }
+    except Exception as exc:
+        msg = str(exc)
+        if x_llm_api_key and x_llm_api_key in msg:
+            msg = msg.replace(x_llm_api_key, "***")
+        return {
+            "ok": False,
+            "provider": provider,
+            "message": f"Connection failed: {msg[:180]}",
+        }
+
+
 @app.post("/ingest", response_model=IngestResponse)
-async def ingest(payload: IngestRequest):
-    embedder = get_embedding_provider()
+async def ingest(
+    payload: IngestRequest,
+    x_llm_provider: str | None = Header(default=None),
+    x_llm_api_key: str | None = Header(default=None),
+):
+    embedder = get_embedding_provider(
+        provider_override=x_llm_provider,
+        api_key_override=x_llm_api_key,
+    )
     chunks_inserted = 0
     chunks_skipped = 0
 
@@ -195,10 +259,24 @@ async def ingest(payload: IngestRequest):
 
 
 @app.post("/query")
-async def query_codebase(payload: QueryRequest):
+async def query_codebase(
+    payload: QueryRequest,
+    x_llm_provider: str | None = Header(default=None),
+    x_llm_api_key: str | None = Header(default=None),
+    x_llm_model: str | None = Header(default=None),
+    x_llm_base_url: str | None = Header(default=None),
+):
     t0 = time.perf_counter()
-    embedder = get_embedding_provider()
-    llm = get_llm_provider()
+    embedder = get_embedding_provider(
+        provider_override=x_llm_provider,
+        api_key_override=x_llm_api_key,
+    )
+    llm = get_llm_provider(
+        provider_override=x_llm_provider,
+        api_key_override=x_llm_api_key,
+        model_override=x_llm_model,
+        base_url_override=x_llm_base_url,
+    )
 
     query_vec = (await embedder.embed_batch([payload.query]))[0]
 

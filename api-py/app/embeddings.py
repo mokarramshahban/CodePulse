@@ -57,12 +57,50 @@ class OpenAIEmbeddingProvider(EmbeddingProvider):
             return [d["embedding"] for d in data]
 
 
-def get_embedding_provider(settings: Settings | None = None) -> EmbeddingProvider:
-    cfg = settings or get_settings()
-    if cfg.llm_provider.lower() == "openai" and cfg.openai_api_key:
-        return OpenAIEmbeddingProvider(
-            api_key=cfg.openai_api_key,
-            model=cfg.openai_embedding_model,
-            dim=cfg.embedding_dim,
+class GeminiEmbeddingProvider(EmbeddingProvider):
+    def __init__(self, api_key: str, model: str, dim: int):
+        self.api_key = api_key
+        self.model = model
+        self.dim = dim
+
+    async def embed_batch(self, texts: list[str]) -> list[list[float]]:
+        if not texts:
+            return []
+        from google import genai
+        from google.genai import types
+
+        client = genai.Client(api_key=self.api_key)
+        resp = await client.aio.models.embed_content(
+            model=self.model,
+            contents=texts,
+            config=types.EmbedContentConfig(output_dimensionality=self.dim),
         )
+        return [list(e.values) for e in resp.embeddings]
+
+
+def get_embedding_provider(
+    settings: Settings | None = None,
+    provider_override: str | None = None,
+    api_key_override: str | None = None,
+) -> EmbeddingProvider:
+    cfg = settings or get_settings()
+    provider = (provider_override or cfg.llm_provider).lower()
+    if provider == "openai":
+        key = api_key_override or cfg.openai_api_key
+        if key:
+            return OpenAIEmbeddingProvider(
+                api_key=key,
+                model=cfg.openai_embedding_model,
+                dim=cfg.embedding_dim,
+            )
+    elif provider == "gemini":
+        key = api_key_override or cfg.gemini_api_key
+        if key:
+            return GeminiEmbeddingProvider(
+                api_key=key,
+                model=cfg.gemini_embedding_model,
+                dim=cfg.embedding_dim,
+            )
+    # mock, anthropic, and openai_compatible fall back to deterministic vectors
+    # so PostgreSQL tsvector hybrid search still works without an embeddings API.
     return MockEmbeddingProvider(dim=cfg.embedding_dim)

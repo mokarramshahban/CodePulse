@@ -19,8 +19,9 @@ class Settings(BaseSettings):
     gemini_api_key: str | None = None
     openai_embedding_model: str = "text-embedding-3-small"
     openai_chat_model: str = "gpt-4o-mini"
-    gemini_embedding_model: str = "text-embedding-004"
-    gemini_chat_model: str = "gemini-2.0-flash"
+    gemini_embedding_model: str = "gemini-embedding-001"
+    gemini_chat_model: str = "gemini-3.5-flash-lite"
+    anthropic_chat_model: str = "claude-sonnet-4-5"
 
 
 @lru_cache

@@ -1,0 +1,154 @@
+"use client";
+
+import { RepoOut } from "@/lib/types";
+
+interface TopBarProps {
+  repos: RepoOut[];
+  selectedRepoId: number | null;
+  onSelectRepo: (id: number) => void;
+  apiHealthy: boolean | null;
+  activeProvider: string;
+  verified: boolean;
+  onOpenSettings: () => void;
+}
+
+function formatProviderLabel(p: string): string {
+  switch (p.toLowerCase()) {
+    case "gemini":
+      return "Gemini";
+    case "openai":
+      return "OpenAI";
+    case "anthropic":
+      return "Claude";
+    case "openai_compatible":
+      return "Custom";
+    default:
+      return "Mock";
+  }
+}
+
+export function TopBar({
+  repos,
+  selectedRepoId,
+  onSelectRepo,
+  apiHealthy,
+  activeProvider,
+  verified,
+  onOpenSettings,
+}: TopBarProps) {
+  const isMock = activeProvider.toLowerCase() === "mock";
+  const label = formatProviderLabel(activeProvider);
+
+  let dotClass = "bg-amber-400 animate-pulse";
+  let statusText = "Connecting";
+  if (apiHealthy === false) {
+    dotClass = "bg-rose-500";
+    statusText = "API Offline";
+  } else if (apiHealthy === true) {
+    if (isMock) {
+      dotClass = "bg-zinc-400";
+      statusText = "Mock · Demo";
+    } else if (verified) {
+      dotClass = "bg-emerald-500";
+      statusText = `${label} · Connected`;
+    } else {
+      dotClass = "bg-amber-400";
+      statusText = `${label} · Unverified`;
+    }
+  }
+  return (
+    <header className="flex h-12 shrink-0 items-center justify-between border-b border-[#27272A] bg-[#09090B] px-4">
+      <div className="flex items-center gap-2.5">
+        <svg
+          width="20"
+          height="20"
+          viewBox="0 0 32 32"
+          fill="none"
+          aria-hidden="true"
+          className="shrink-0"
+        >
+          <rect width="32" height="32" rx="6" fill="#111113" />
+          <rect x="0.5" y="0.5" width="31" height="31" rx="5.5" stroke="#27272A" />
+          <path
+            d="M11 10L6.5 16L11 22"
+            stroke="#E4E4E7"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M21 10L25.5 16L21 22"
+            stroke="#E4E4E7"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M14 16H15.5L16.5 12.5L18 19.5L19 16H20"
+            stroke="#10B981"
+            strokeWidth="1.75"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+        <span className="text-sm font-semibold tracking-tight text-[#F4F4F5]">
+          CodePulse
+        </span>
+      </div>
+
+      <div className="flex items-center gap-3">
+        <select
+          id="repo-select"
+          aria-label="Repository"
+          value={selectedRepoId ?? ""}
+          onChange={(e) => onSelectRepo(Number(e.target.value))}
+          disabled={repos.length === 0}
+          className="h-7 rounded border border-[#27272A] bg-[#111113] px-2.5 font-mono text-xs text-[#E4E4E7] focus:border-[#52525B] focus:outline-none disabled:opacity-50"
+        >
+          {repos.length === 0 ? (
+            <option value="">No repositories</option>
+          ) : (
+            repos.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name} ({r.file_count}f / {r.chunk_count}c)
+              </option>
+            ))
+          )}
+        </select>
+
+        <button
+          type="button"
+          onClick={onOpenSettings}
+          title="Configure API provider"
+          className="flex h-7 items-center gap-1.5 rounded border border-[#27272A] bg-[#111113] px-2.5 text-xs text-[#A1A1AA] hover:border-[#3F3F46] hover:text-[#F4F4F5] transition-colors cursor-pointer"
+        >
+          <span className={`h-1.5 w-1.5 rounded-full ${dotClass}`} />
+          <span>{statusText}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenSettings}
+          aria-label="Settings"
+          title="Settings"
+          className="flex h-7 w-7 items-center justify-center rounded border border-[#27272A] bg-[#111113] text-[#A1A1AA] hover:border-[#3F3F46] hover:text-[#F4F4F5] transition-colors cursor-pointer"
+        >
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+          </svg>
+        </button>
+      </div>
+    </header>
+  );
+}

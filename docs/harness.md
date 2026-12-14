@@ -15,7 +15,7 @@ updated: 2026-12-14
 1. **Pull & Branch:** Run `git pull` on `main`, then create `feat/<feature-name>` (stay on the same branch for fixes).
 2. **Plan & Implement:** Work strictly within the current Level's scope.
 3. **Verify:** Run the Level's verification checks (build, tests, schema checks, or smoke tests) before staging.
-4. **Record:** Update `docs/memory.md` (decisions/pitfalls) and `docs/progress.md` (status & timestamp).
+4. **Record & README:** Update `docs/memory.md`, `docs/progress.md`, and root `README.md` (with newly completed features, tech stack, and local run instructions). Run `no-ai-slop` on docs/README/UI copy, and `ui-ux-pro-max` before any `web/` UI work.
 5. **Stop & Ask:** Show `git status` and a summary, then wait for explicit user approval before `git add`, `git commit`, `git push`, or starting the next Level.
 
 ## Verification Gates

@@ -1,0 +1,48 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: codepulse-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-codepulse}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-codepulse}
+      POSTGRES_DB: ${POSTGRES_DB:-codepulse}
+    ports:
+      - "5433:5432"
+    volumes:
+      - codepulse_pgdata:/var/lib/postgresql/data
+      - ./infra/migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U codepulse -d codepulse"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: ./api-py
+    container_name: codepulse-api
+    environment:
+      DATABASE_URL: postgresql://codepulse:codepulse@postgres:5432/codepulse
+      EMBEDDING_DIM: ${EMBEDDING_DIM:-1536}
+      LLM_PROVIDER: ${LLM_PROVIDER:-mock}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  web:
+    build:
+      context: ./web
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:8000
+    container_name: codepulse-web
+    ports:
+      - "3000:3000"
+    depends_on:
+      - api
+
+volumes:
+  codepulse_pgdata:
