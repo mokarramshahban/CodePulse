@@ -4,7 +4,7 @@ CodePulse is a full-stack Retrieval-Augmented Generation (RAG) engine for codeba
 
 ## Architecture
 - **`infra/`** — Docker Compose running `pgvector/pgvector:pg16` with HNSW (`embedding vector(1536)`) and GIN (`fts tsvector`) indexes.
-- **`indexer-rs/`** — Rust (`tokio`, `tree-sitter`, `ignore`, `sha2`, `reqwest`) AST indexer for `.rs`, `.py`, `.ts`, `.tsx`, and `.md` files with SHA-256 content-hash deduplication.
+- **`indexer-rs/`** — Rust (`tokio`, `tree-sitter`, `ignore`, `sha2`, `reqwest`) AST indexer for `.rs`, `.py`, `.ts`, `.tsx`, `.js`, `.jsx`, `.html`, `.css`, `.json`, and `.md` files with SHA-256 content-hash deduplication.
 - **`api-py/`** — Python 3.12+ FastAPI + `psycopg3` async pool orchestrator with pluggable embedding/LLM providers (`mock` or `openai`), `POST /ingest`, `POST /query` (SSE streaming with RRF `k=60`), `GET /repos`, and `GET /repos/{id}/file`.
 - **`web/`** — Next.js (App Router, TypeScript, Tailwind CSS) split-pane UI with streaming RAG chat, source RRF/latency cards, `prism-react-renderer` code viewer with line-range highlighting, and a **Settings → Manage** BYOK modal (Mock, Google Gemini, OpenAI stored in `localStorage` only).
 

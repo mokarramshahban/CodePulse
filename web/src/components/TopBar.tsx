@@ -1,11 +1,13 @@
 "use client";
 
+import { useState } from "react";
 import { RepoOut } from "@/lib/types";
 
 interface TopBarProps {
   repos: RepoOut[];
   selectedRepoId: number | null;
   onSelectRepo: (id: number) => void;
+  onDeleteRepo: (id: number) => Promise<void>;
   apiHealthy: boolean | null;
   activeProvider: string;
   verified: boolean;
@@ -32,12 +34,15 @@ export function TopBar({
   repos,
   selectedRepoId,
   onSelectRepo,
+  onDeleteRepo,
   apiHealthy,
   activeProvider,
   verified,
   onOpenSettings,
   onOpenIndexRepo,
 }: TopBarProps) {
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const isMock = activeProvider.toLowerCase() === "mock";
   const label = formatProviderLabel(activeProvider);
 
@@ -112,11 +117,66 @@ export function TopBar({
           ) : (
             repos.map((r) => (
               <option key={r.id} value={r.id}>
-                {r.name} ({r.file_count}f / {r.chunk_count}c)
+                {r.name} · {r.file_count} {r.file_count === 1 ? "file" : "files"},{" "}
+                {r.chunk_count} {r.chunk_count === 1 ? "chunk" : "chunks"}
               </option>
             ))
           )}
         </select>
+
+        {selectedRepoId !== null && (
+          confirmDelete ? (
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={async () => {
+                  setDeleting(true);
+                  try {
+                    await onDeleteRepo(selectedRepoId);
+                    setConfirmDelete(false);
+                  } finally {
+                    setDeleting(false);
+                  }
+                }}
+                className="flex h-7 items-center rounded border border-rose-500/40 bg-rose-500/15 px-2 text-xs font-medium text-rose-300 hover:bg-rose-500/25 disabled:opacity-40 cursor-pointer"
+              >
+                {deleting ? "Deleting..." : "Confirm"}
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setConfirmDelete(false)}
+                className="flex h-7 items-center rounded border border-[#27272A] bg-[#111113] px-2 text-xs text-[#A1A1AA] hover:text-[#F4F4F5] cursor-pointer"
+              >
+                Cancel
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirmDelete(true)}
+              aria-label="Delete repository"
+              title="Delete repository"
+              className="flex h-7 w-7 items-center justify-center rounded border border-[#27272A] bg-[#111113] text-[#71717A] hover:border-rose-500/40 hover:text-rose-400 transition-colors cursor-pointer"
+            >
+              <svg
+                width="13"
+                height="13"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <polyline points="3 6 5 6 21 6" />
+                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+              </svg>
+            </button>
+          )
+        )}
 
         <button
           type="button"

@@ -20,6 +20,10 @@ struct Args {
     #[arg(long)]
     repo_name: Option<String>,
 
+    /// Optional source URL for repository deduplication
+    #[arg(long)]
+    source_url: Option<String>,
+
     /// FastAPI orchestrator base URL
     #[arg(long, default_value = "http://127.0.0.1:8000")]
     api_url: String,
@@ -60,7 +64,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         let url = ingest_url.clone();
         let req_body = IngestRequest {
             repo_name: repo_name.clone(),
-            source_url: Some(args.path.to_string_lossy().replace('\\', "/")),
+            source_url: args
+                .source_url
+                .clone()
+                .or_else(|| Some(args.path.to_string_lossy().replace('\\', "/"))),
             commit_sha: None,
             files: batch.to_vec(),
         };

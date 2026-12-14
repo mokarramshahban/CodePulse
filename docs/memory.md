@@ -7,8 +7,8 @@ updated: 2026-12-14
 # Project Memory
 
 ## Current State
-- **Active Level:** Level 5 (Benchmarks, UI GitHub Indexing, Polish & Final Docs)
-- **Status:** Complete and verified (`cargo test` 3/3 with 0 warnings, `pytest` 2/2, `tsc` + `next build`, Docker full-stack + `POST /repos/index-github` + benchmarks).
+- **Active Level:** Level 6 (Repository Management, Cleaner Index Counts & Broader Language Support)
+- **Status:** Complete and verified (`cargo test` 4/4 with 0 warnings, `pytest` 2/2, `tsc` + `next build`, Docker full-stack); awaiting approval to stage/commit/push `feat/level-6-repo-management`.
 
 ## Key Decisions
 - Monorepo layout: `infra/`, `api-py/`, `indexer-rs/`, `web/`, `docs/`.

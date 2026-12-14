@@ -7,6 +7,7 @@ import { IndexRepoModal } from "@/components/IndexRepoModal";
 import { SettingsModal } from "@/components/SettingsModal";
 import { TopBar } from "@/components/TopBar";
 import {
+  deleteRepo,
   fetchHealth,
   fetchRepoFile,
   fetchRepos,
@@ -157,6 +158,15 @@ export default function Home() {
           setSelectedRepoId(id);
           setActiveFile(null);
           setActiveCitation(null);
+        }}
+        onDeleteRepo={async (id) => {
+          await deleteRepo(id);
+          const list = await fetchRepos();
+          setRepos(list);
+          setSelectedRepoId(list.length > 0 ? list[0].id : null);
+          setActiveFile(null);
+          setActiveCitation(null);
+          setMessages([]);
         }}
         apiHealthy={apiHealthy}
         activeProvider={byok.provider !== "mock" ? byok.provider : serverProvider}
